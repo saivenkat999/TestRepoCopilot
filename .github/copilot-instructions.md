@@ -3,31 +3,36 @@
 ## Build Commands
 | Target | Command |
 |--------|---------|
-| Build | `make all PLATFORM=x64` |
-| Test | `make test SUITE=unit` |
-| Clean | `make clean` |
-| Debug | `make all DEBUG=1` — outputs to `debug/` instead of `build/` |
+| Build | `ant build` |
+| Test | `ant test` |
+| Clean | `ant clean` |
+| Debug | `ant build -Ddebug=true` — outputs to `debug/` instead of `build/` |
 
 ## Build Order
-libcore → libnetwork → driver
-Reason: each step produces .so files consumed by the next. Skip = linker errors.
+framework → shared-utils → driver
+Reason: each step produces JARs consumed by the next. Skip = compile errors.
 
 ## Boundaries
-- NEVER modify files under `vendor/` — third-party code, managed externally
-- NEVER commit `.env`, `credentials.json`, or DSN configuration files
-- NEVER change public API signatures in `src/api/` without explicit approval
-- ASK FIRST before modifying `libcore/` — changes affect ALL components
+- NEVER modify files under `shared/` without cross-project regression testing
+- NEVER commit `.env`, `credentials.properties`, or DSN configuration files
+- NEVER change public API method signatures without explicit approval
+- ASK FIRST before modifying `framework/` — changes affect ALL driver projects
 
 ## Conventions (Quick Reference)
-- Error reporting: always use `DiagError()` macro, never raw return codes
-- Memory: use `SafeAlloc/SafeFree` wrappers, never raw malloc/free
-- Logging: use `TRACE_LOG()` macro with levels, never printf/cout
-- All method names MUST end with suffix "ZQ" (e.g., `connectZQ`, `executeZQ`)
+<!-- Summary of shared/ v2026.1 -->
+- Error creation: always use `BaseExceptions.getException()`, never `new SQLException()` directly
+- Logging: use `DDLogBuilder`, never `System.out.println` or `java.util.logging` directly
+- All public method names MUST end with suffix "ZQ" (e.g., `connectZQ`, `executeZQ`, `closeZQ`)
+- Resource cleanup: explicit try/finally — no try-with-resources in production code
+- Java version: Java 8 only — no var, records, sealed classes, text blocks
 
 ## Security (Quick Reference)
-- NEVER log connection strings, passwords, or auth tokens
-- NEVER store credentials in plaintext — use SecureZeroMemory() for cleanup
-- ASK FIRST before changing TLS/SSL or encryption settings
+<!-- Summary of shared/ v2026.1 -->
+- NEVER log connection strings, passwords, or auth tokens — emit `"********"` instead
+- NEVER store credentials in plaintext — zero out after use
+- NEVER commit secrets, keys, or tokens to the repository
+- ASK FIRST before changing TLS/SSL, keystore, or encryption settings
+- Reference: `.github/instructions/shared/universal/security.instructions.md`
 
 ## Code Review Behavior
 - Only comment when HIGH confidence (>80%) that an issue exists
@@ -35,11 +40,12 @@ Reason: each step produces .so files consumed by the next. Skip = linker errors.
 - Do NOT suggest refactoring unless there is a clear bug or security issue
 
 ## Do Not Review
-- Do NOT suggest C++17 features — C++11 max is deliberate
-- Do NOT suggest replacing custom macros (DiagError, TRACE_LOG) with standard patterns
+- Do NOT suggest Java 9+ features — Java 8 max is deliberate
+- Do NOT suggest replacing `BaseExceptions.getException()` with standard `new SQLException()`
+- Do NOT suggest replacing `DDLogBuilder` with SLF4J or other logging frameworks
 
 ## Review Focus Areas
-- Memory safety and null pointer checks
-- Resource leaks (file handles, connections, sockets)
-- Thread safety in connection pool code
-- Buffer overflow in protocol parsing
+- Resource leaks (connections, statements, result sets not closed)
+- Exception handling (raw exceptions vs. BaseExceptions.getException())
+- Thread safety in connection pool and statement code
+- Credential exposure in logging or configuration
